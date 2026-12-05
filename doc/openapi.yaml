@@ -1,0 +1,288 @@
+openapi: 3.1.0
+info:
+  title: Calendar API - Authentication
+  version: 1.0.0
+  description: >
+    REST API specification for WordPress JWT authentication with short-lived
+    access tokens (10 minutes) and HttpOnly refresh token cookies (30 days).
+  contact:
+    name: Calendar Development Team
+
+servers:
+  - url: http://localhost
+    description: Local WordPress development server
+
+tags:
+  - name: Authentication
+    description: JWT login, token validation, and refresh token rotation
+
+paths:
+  /wp-json/jwt-auth/v1/token:
+    post:
+      tags:
+        - Authentication
+      summary: Authenticate user and issue JWT tokens
+      description: >
+        Authenticates a WordPress user with username, password, and device
+        identifier. Returns a short-lived JWT access token in the response body
+        and sets a 30-day HttpOnly refresh_token cookie.
+      operationId: jwtLogin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Successful authentication
+          headers:
+            Set-Cookie:
+              description: HttpOnly refresh_token cookie valid for 30 days
+              schema:
+                type: string
+                example: refresh_token=<token>; Path=/; HttpOnly; SameSite=Lax
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '401':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /wp-json/jwt-auth/v1/token/validate:
+    post:
+      tags:
+        - Authentication
+      summary: Validate current Bearer access token
+      description: Verifies whether the provided Bearer access token is valid and not expired.
+      operationId: jwtValidate
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        '200':
+          description: Token is valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidateResponse'
+        '401':
+          description: Token is invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /wp-json/jwt-auth/v1/token/refresh:
+    post:
+      tags:
+        - Authentication
+      summary: Rotate refresh token and renew session
+      description: >
+        Validates the HttpOnly refresh_token cookie for the given device
+        identifier and rotates the refresh token.
+      operationId: jwtRefresh
+      parameters:
+        - name: refresh_token
+          in: cookie
+          required: true
+          description: Long-lived HttpOnly cookie (30 days) issued during login
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '200':
+          description: Token refreshed successfully
+          headers:
+            Set-Cookie:
+              description: Rotated HttpOnly refresh_token cookie
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefreshResponse'
+        '401':
+          description: Invalid or expired refresh token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Short-lived JWT access token issued by /wp-json/jwt-auth/v1/token
+
+  schemas:
+    LoginRequest:
+      type: object
+      required:
+        - username
+        - password
+        - device
+      properties:
+        username:
+          type: string
+          example: admin
+        password:
+          type: string
+          format: password
+          example: admin
+        device:
+          type: string
+          description: Unique identifier for the client device
+          example: webclient-a1b2c3d4e5f6g7h8
+
+    RefreshRequest:
+      type: object
+      required:
+        - device
+      properties:
+        device:
+          type: string
+          description: Unique identifier for the client device
+          example: webclient-a1b2c3d4e5f6g7h8
+
+    LoginResponse:
+      type: object
+      required:
+        - success
+        - statusCode
+        - code
+        - message
+        - data
+      properties:
+        success:
+          type: boolean
+          example: true
+        statusCode:
+          type: integer
+          example: 200
+        code:
+          type: string
+          example: jwt_auth_valid_credential
+        message:
+          type: string
+          example: Credential is valid
+        data:
+          type: object
+          required:
+            - token
+            - id
+            - email
+            - nicename
+            - firstName
+            - lastName
+            - displayName
+          properties:
+            token:
+              type: string
+              example: eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9...
+            id:
+              type: integer
+              example: 1
+            email:
+              type: string
+              format: email
+              example: localhost@localhost.com
+            nicename:
+              type: string
+              example: admin
+            firstName:
+              type: string
+              example: ''
+            lastName:
+              type: string
+              example: ''
+            displayName:
+              type: string
+              example: admin
+
+    ValidateResponse:
+      type: object
+      required:
+        - success
+        - statusCode
+        - code
+        - message
+        - data
+      properties:
+        success:
+          type: boolean
+          example: true
+        statusCode:
+          type: integer
+          example: 200
+        code:
+          type: string
+          example: jwt_auth_valid_token
+        message:
+          type: string
+          example: Token is valid
+        data:
+          oneOf:
+            - type: array
+              items: {}
+            - type: object
+          example: []
+
+    RefreshResponse:
+      type: object
+      required:
+        - success
+        - statusCode
+        - code
+        - message
+      properties:
+        success:
+          type: boolean
+          example: true
+        statusCode:
+          type: integer
+          example: 200
+        code:
+          type: string
+          example: jwt_auth_valid_token
+        message:
+          type: string
+          example: Token is valid
+
+    ErrorResponse:
+      type: object
+      required:
+        - success
+        - statusCode
+        - code
+        - message
+      properties:
+        success:
+          type: boolean
+          example: false
+        statusCode:
+          type: integer
+          example: 401
+        code:
+          type: string
+          example: jwt_auth_invalid_token
+        message:
+          type: string
+          example: Invalid credentials or expired token

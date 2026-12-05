@@ -1,0 +1,62 @@
+# ==============================================================================
+# Calendar Frontend - REST API Specification & Test Suite
+# ==============================================================================
+# Version:     1.0.0
+# Environment: Local Development (WordPress Backend)
+# Protocol:    HTTP/1.1 (RFC 9110)
+# Auth:        JWT Bearer Token + HttpOnly Refresh Token Cookie
+# ==============================================================================
+
+# Base Endpoints
+@host = http://localhost
+@namespace = {{host}}/wp-json/comblock-rental/v1
+@jwt_namespace = {{host}}/wp-json/jwt-auth/v1
+@media_namespace = {{host}}/wp-json/wp/v2/media
+
+# Authentication & Device Placeholders
+@username = admin
+@password = admin
+@device_id = rest-client-local-01
+
+# Dynamic Token Capture from JwtLogin Response
+@token = {{JwtLogin.response.body.data.token}}
+@refresh_token = {{JwtLogin.response.body.data.token}}
+
+# Temporal Filter Placeholders (ISO 8601 Zulu / UTC)
+@utc_start = 2027-06-18T09:00:00.000Z
+@utc_end = 2027-06-18T12:00:00.000Z
+
+###
+# @name JwtLogin
+# @description Authenticates the WordPress user and issues a short-lived JWT access token (10m) plus a refresh_token cookie (30d).
+POST {{jwt_namespace}}/token HTTP/1.1
+Content-Type: application/json
+Accept: application/json
+
+{
+  "username": "{{username}}",
+  "password": "{{password}}",
+  "device": "{{device_id}}"
+}
+
+###
+# @name JwtValidate
+# @description Verifies whether the current Bearer access token is valid and not expired.
+POST {{jwt_namespace}}/token/validate HTTP/1.1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json
+
+{}
+
+###
+# @name JwtRefresh
+# @description Rotates the refresh_token cookie and issues a new refresh token for the specified device.
+POST {{jwt_namespace}}/token/refresh HTTP/1.1
+Cookie: refresh_token={{refresh_token}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "device": "{{device_id}}"
+}
